@@ -1,299 +1,63 @@
-# Identificación de tipos de archivos en Kali Linux con `file`
+# Identificación de archivos sin extensión
 
-El comando `file` en Linux permite identificar el tipo real de un archivo analizando su contenido interno, no únicamente su extensión.
+Dos archivos empiezan por `50 4B 03 04`. Uno es un documento de Word y el otro, una presentación de PowerPoint. Esta práctica de triaje estático enseña a pasar de esos cuatro bytes a una identificación que cualquiera puede comprobar.
 
-Esto es especialmente útil en:
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/img/lectura-de-cabecera-movil.svg">
+  <img src="docs/img/lectura-de-cabecera.svg" alt="Dos muestras empiezan por 50 4B 03 04. La parte principal word/document.xml corresponde a Word y ppt/presentation.xml a PowerPoint." width="880">
+</picture>
 
-- Análisis forense
-- Ciberseguridad
-- Malware analysis
-- Ingeniería inversa
-- Archivos sin extensión
-- Archivos renombrados para ocultar su contenido
+## Repite la prueba
 
----
-
-# Sintaxis básica
+Desde la raíz del repositorio, con `file`, `xxd` y `unzip` instalados, examina las cuatro muestras de ejemplo sin abrirlas en sus aplicaciones.
 
 ```bash
-(kali㉿kali)-[~]
-$ file nombre_archivo
+LC_ALL=C file -- ejemplos/muestra-0[1-4]
+LC_ALL=C file --mime-type -- ejemplos/muestra-0[1-4]
+xxd -p -l 4 ejemplos/muestra-01
+xxd -p -l 4 ejemplos/muestra-02
+unzip -Z1 ejemplos/muestra-01 | grep -Fx 'word/document.xml'
+unzip -Z1 ejemplos/muestra-02 | grep -Fx 'ppt/presentation.xml'
 ```
 
----
+| Muestra incluida | Resultado | Evidencia que puedes comprobar |
+|---|---|---|
+| [muestra-01](ejemplos/muestra-01) | Documento Word (DOCX) | Cabecera `50 4B 03 04` y parte principal `word/document.xml` |
+| [muestra-02](ejemplos/muestra-02) | Presentación PowerPoint (PPTX) | La misma cabecera y parte principal `ppt/presentation.xml` |
+| [muestra-03](ejemplos/muestra-03) | PDF 1.4 de una página | Empieza por `%PDF` y `file` devuelve el tipo MIME `application/pdf` |
+| [muestra-04](ejemplos/muestra-04) | Texto UTF-8 | Tipo MIME `text/plain` y dos finales de línea CRLF (`0D 0A`) |
 
-# Ejemplo práctico
+**Por qué mirar dentro del ZIP.** En macOS, `file 5.41` leyó los dos documentos por entrada estándar y devolvió `Microsoft OOXML` para ambos, con el tipo MIME `application/octet-stream`. Puedes comparar el resultado con `file -b - < ejemplos/muestra-01`. La versión de `file`, su base de firmas y la forma de lectura pueden cambiar la etiqueta. En estos dos paquetes se verificaron también la relación con la parte principal y su tipo de contenido.
 
-Tenemos varios archivos dentro de la carpeta `unknown`:
+## Resultados de la práctica original en Kali
+
+Estos seis resultados proceden de la transcripción del ejercicio. Los archivos de esta tabla no están incluidos en el repositorio. Las cuatro muestras de arriba se crearon para repetir el método.
+
+| Archivo original | Lectura registrada por `file` |
+|---|---|
+| `muestra1unknown` | Microsoft PowerPoint 2007+ |
+| `muestra2unknown` | Texto ISO-8859 con finales de línea CRLF |
+| `muestra3unknown` | Ejecutable gráfico PE32 de Windows, Intel i386, 4 secciones |
+| `muestra4unknown` | Microsoft Word 2007+ |
+| `muestra5unknown` | PDF 1.5 de 4 páginas |
+| `Backdoor.Win32.Netbus.Keyhook` | DLL PE32 de Windows, Intel i386, 7 secciones |
+
+La última fila identifica una DLL. Atribuirle la familia que sugiere el nombre requiere evidencias adicionales.
+
+<details>
+<summary>Más comprobaciones desde la terminal</summary>
 
 ```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ ls
+# Consultar la codificación y ver los finales de línea del texto
+file --mime-encoding -- ejemplos/muestra-04
+xxd -g 1 ejemplos/muestra-04
+
+# Clasificar los archivos del directorio y sus subdirectorios
+find ./ejemplos -type f -name 'muestra-*' -exec file -- {} +
 ```
 
-Resultado:
+Para comparar la identidad exacta de dos archivos, consulta la [práctica de hashing](https://github.com/gonzalezbravoenrique/file-hashing).
 
-```bash
-Backdoor.Win32.Netbus.Keyhook
-muestra1unknown
-muestra2unknown
-muestra3unknown
-muestra4unknown
-muestra5unknown
-script1.js
-wb64.64
-wb64.exe
-```
+</details>
 
----
-
-# Identificación de archivos
-
-## 1. Archivo PowerPoint
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file muestra1unknown
-```
-
-Resultado:
-
-```bash
-muestra1unknown: Microsoft PowerPoint 2007+
-```
-
-### Interpretación
-
-El archivo es una presentación de Microsoft PowerPoint moderna (`.pptx`).
-
-Aunque no tenga extensión, `file` detecta su firma interna.
-
----
-
-## 2. Archivo de texto
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file muestra2unknown
-```
-
-Resultado:
-
-```bash
-muestra2unknown: ISO-8859 text, with CRLF line terminators
-```
-
-### Interpretación
-
-El archivo es un documento de texto plano:
-
-- Codificación: ISO-8859
-- Saltos de línea: CRLF (Windows)
-
----
-
-## 3. Ejecutable PE32 de Windows
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file muestra3unknown
-```
-
-Resultado:
-
-```bash
-muestra3unknown: PE32 executable for MS Windows 4.00 (GUI), Intel i386, 4 sections
-```
-
-### Interpretación
-
-Es un ejecutable de Windows:
-
-- Formato PE32
-- Arquitectura Intel x86
-- Aplicación gráfica (GUI)
-
-Probablemente un `.exe`.
-
----
-
-## 4. Documento Word
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file muestra4unknown
-```
-
-Resultado:
-
-```bash
-muestra4unknown: Microsoft Word 2007+
-```
-
-### Interpretación
-
-Documento Microsoft Word moderno (`.docx`).
-
----
-
-## 5. Documento PDF
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file muestra5unknown
-```
-
-Resultado:
-
-```bash
-muestra5unknown: PDF document, version 1.5, 4 page(s)
-```
-
-### Interpretación
-
-Archivo PDF:
-
-- Versión 1.5
-- 4 páginas
-
----
-
-## 6. Malware PE32
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file Backdoor.Win32.Netbus.Keyhook
-```
-
-Resultado:
-
-```bash
-Backdoor.Win32.Netbus.Keyhook: PE32 executable for MS Windows 4.00 (DLL), Intel i386, 7 sections
-```
-
-### Interpretación
-
-El archivo parece ser malware tipo Backdoor para Windows.
-
-Características detectadas:
-
-- Ejecutable PE32
-- DLL de Windows
-- Arquitectura Intel x86
-- 7 secciones internas
-
----
-
-# ¿Por qué es importante `file`?
-
-Muchos archivos maliciosos:
-
-- Ocultan su extensión
-- Cambian el nombre
-- Se hacen pasar por documentos
-- Intentan evadir análisis básicos
-
-Ejemplo:
-
-```bash
-factura.pdf.exe
-```
-
-O incluso:
-
-```bash
-factura
-```
-
-Con `file` podemos identificar su verdadero contenido.
-
----
-
-# Opciones útiles
-
-## Mostrar tipo MIME
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file --mime-type muestra5unknown
-```
-
-Resultado:
-
-```bash
-muestra5unknown: application/pdf
-```
-
----
-
-## Analizar todos los archivos de una carpeta
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ file *
-```
-
----
-
-## Análisis recursivo
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ find . -type f -exec file {} \;
-```
-
----
-
-# Relación con análisis forense y SOC
-
-El comando `file` es muy utilizado en:
-
-- SOC
-- DFIR
-- Malware Analysis
-- Threat Hunting
-- Reverse Engineering
-
-Porque permite:
-
-- Detectar archivos sospechosos
-- Validar extensiones falsas
-- Clasificar muestras rápidamente
-- Automatizar triage inicial
-
----
-
-# Comandos complementarios
-
-## Ver strings internas
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ strings archivo
-```
-
----
-
-## Ver hash SHA256
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ sha256sum archivo
-```
-
----
-
-## Ver cabecera hexadecimal
-
-```bash
-(kali㉿kali)-[~/Downloads/archivos/unknown]
-$ xxd archivo | head
-```
-
----
-
-# Conclusión
-
-El comando `file` es una herramienta fundamental en Linux y Kali Linux para identificar el contenido real de cualquier archivo.
-
-No depende de la extensión, sino de las firmas internas y estructura binaria del archivo, lo que lo convierte en una herramienta esencial para análisis forense y ciberseguridad.
+[Manual de file](https://manpages.debian.org/unstable/file/file.1.en.html) · [Estructura de un documento Word](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document) · [Estructura de una presentación PowerPoint](https://learn.microsoft.com/en-us/office/open-xml/presentation/structure-of-a-presentationml-document)
